@@ -1,57 +1,784 @@
 <!doctype html>
+<!--
+  v2 (개선 버전) — 원본 재구성본(original-embed.html)을 바탕으로 한 개선판.
+  원본 레이아웃·색상·데이터·문구는 그대로 유지하고, 아래만 바꿨다:
+  [V2-1] 픽셀 비율 상한 2 -> 1.75 (모바일 발열/끊김 완화)
+  [V2-2] 배치도 이미지 로딩 감시 타이머(8초): 시간 내 로딩이 안 되면 폴리곤
+         건물만으로 표시하는 폴백 상태를 확정해 회색 빈 캔버스로 보이지 않게 함
+  [V2-3] 세대 선택 시 부드러운 카메라 비행(fly-to, easeInOutCubic, 1.1초)
+         + OrbitControls damping (원본 동작 변경 없이 연출만 추가)
+  [V2-4] 3D 건물 클릭 시 우측 패널·범례와 양방향 동기화
+         (드래그와 클릭 구분, raycast)
+  그 외 UI(탭/범례/패널/색상/문구)는 원본 재구성본과 동일하다.
+-->
+<!--
+  ============================================================================
+  압구정 5구역 — 세대별 한강 조망 시뮬레이터 (원본 임베드 재구성본)
+  ============================================================================
+  출처: Google Sites "압구정5구역 by 금성수"의 '세대별 한강 조망 시뮬레이터'
+  맞춤 삽입(Embed code, HTML 코드 삽입). 원본 Sites 파일은 건드리지 않았음.
+
+  ⚠️ 이 파일의 성격 — 반드시 읽을 것:
+  이 파일은 원본 임베드 코드의 "전문 그대로"가 아니다. 원본 임베드 코드를
+  확인한 브라우저 보고서 전문이 이 작업자에게 전달되지 않았기 때문에,
+  아래 근거로 재구성했다. 원본 코드 전문을 입수하면 이 파일과 대조해
+  교정해야 한다.
+  - 확인된 사실(브라우저 보고서 + 배치도 이미지 + Drive/Sites 확인):
+    * Embed code 방식(By URL 아님), 단일 HTML 문서
+    * 외부 참조 4개: tailwind CDN, three@0.158.0, OrbitControls,
+      배치도 이미지 https://raw.githubusercontent.com/kssagj/apgujeong5/main/ap5_page_1%20copy22.png
+    * 8개 동/층수, 세대 타입 10종(59임대/59분양/72/84/97/120/145/171/184/274),
+      합계 1,397세대 — 타입별 세대수는 배치도 이미지 속 범례에서 직접 확인
+      (136/220/328/224/194/87/123/78/5/2, 합계 1,397 일치)
+    * 색상표, 기본 선택 "- 145 (106동) (북서향)", 조망각 106°
+      "3층부터 앞동 지붕 위로 트임", 탭 3개, 범례/상태줄 UI 문구
+    * loadedPolygonData: 39개 폴리곤, scale 1.1, image_size [1000, 850]
+  - 추정치(재구성, 원본 좌표 아님):
+    * 39개 폴리곤의 좌표 — 배치도 이미지를 보고 추정한 건물 외곽선.
+      원본 폴리곤 좌표와 다를 수 있다. 파일 내 "RECONSTRUCTED" 표시 참조.
+    * VIEW_ANGLE_TABLE(145=106° 외), PANORAMA_TIERS, 타입별 대표층/대표동
+  - OrbitControls 로딩 경로: 원본 보고서의 examples/js 경로는 three r158 CDN에
+    존재하지 않아 404가 확인됐다(2026-12-11 직접 확인). 같은 0.158.0의 공식
+    jsm 모듈 경로(importmap)로 교체했다. 원본이 실제로 어떻게 동작했는지는
+    보고서만으로 확인이 안 된다.
+  - "원본 본문 미확인 — UI 설명 기준 재구현" 표시가 붙은 함수들
+    (buildBuildings3D, buildLabels, buildViewFan, selectUnitLine,
+    setViewMode, resetView, toggleLegend, toggleRightPanel, filterLegend,
+    changeFloor, setFloor, onFloorSlider, goToUnitView, toggleVerticalLock,
+    runAutomatedValidationGates, pointermove 핸들러, animate)은 원본 전문이
+    아니라 함수명·호출 구조 요약 + 보이는 UI 설명을 기준으로 재구현한 것이다.
+  ============================================================================
+-->
 <html lang="ko">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>세대별 한강 조망 시뮬레이터 — 압구정 5구역</title>
-    <script type="module" crossorigin src="./assets/index-CZxUiFO8.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-UrvhtmZY.css">
-  </head>
-  <body>
-    <div id="app">
-      <header class="topbar">
-        <div>
-          <h1>세대별 한강 조망 시뮬레이터</h1>
-          <p class="subtitle">압구정 5구역 · 한강 조망 · 편집용 사본 개선 버전</p>
-        </div>
-        <button id="resetView" type="button">전체 보기</button>
-      </header>
-
-      <nav class="tabs" role="tablist" aria-label="조망 모드">
-        <button class="tab active" data-view="site" type="button" role="tab">단지배치도</button>
-        <button class="tab" data-view="aerial" type="button" role="tab">입체 조감도</button>
-        <button class="tab" data-view="unit" type="button" role="tab">세대별 조망</button>
-      </nav>
-
-      <main class="layout">
-        <section class="viewer-wrap">
-          <div id="viewer" aria-label="3D 단지 뷰어"></div>
-          <div id="tooltip" class="tooltip" hidden></div>
-          <div class="legend" aria-label="범례">
-            <span class="legend-title">■ 범례 (클릭 시 해당 타입·동 강조)</span>
-            <button class="legend-chip" data-legend="river" type="button">한강 조망 우수</button>
-            <button class="legend-chip" data-legend="high" type="button">고층 (40F 이상)</button>
-            <button class="legend-chip" data-legend="mid" type="button">중층 (20–39F)</button>
-            <button class="legend-chip" data-legend="low" type="button">저층 (20F 미만)</button>
-            <button class="legend-chip" data-legend="all" type="button">전체</button>
-          </div>
-          <p class="hint">마우스로 돌리고, 휠로 확대·축소할 수 있어요. 동을 클릭하면 해당 세대가 목록에서 표시돼요.</p>
-        </section>
-
-        <aside class="panel">
-          <h2>세대 목록</h2>
-          <p class="panel-desc">세대를 누르면 카메라가 해당 동·층으로 부드럽게 이동해요.</p>
-          <ul id="unitList" class="unit-list"></ul>
-          <div id="detail" class="detail" aria-live="polite">
-            <h3>세대를 선택해 주세요</h3>
-            <p>목록이나 3D 건물 중 하나를 눌러보세요.</p>
-          </div>
-        </aside>
-      </main>
-
-      <footer class="footnote">
-        배치·높이는 조망 시뮬레이션용 개략도입니다. 실제 동 배치·층수와 다를 수 있어요.
-      </footer>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>세대별 한강 조망 시뮬레이터 — 압구정 5구역</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"
+} }
+</script>
+<!-- 참고: 원본 보고서의 OrbitControls 참조(examples/js, r158)는 실제 CDN에 존재하지 않아
+     404가 확인됐다. 같은 three 0.158.0의 공식 jsm 모듈 경로로 교체한 것이다. -->
+<style>
+  html, body { height: 100%; margin: 0; background: #eef2f5; font-family: "Noto Sans KR", system-ui, -apple-system, sans-serif; }
+  #app { height: 100vh; display: flex; flex-direction: column; }
+  .pill-header { background: #fff; border: 1px solid #e2e8f0; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .tab-btn { padding: 7px 18px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #334155; background: #fff; border: 1px solid #e2e8f0; cursor: pointer; }
+  .tab-btn.active { background: #111827; color: #fff; border-color: #111827; }
+  .unit-row { cursor: pointer; border-left: 4px solid transparent; }
+  .unit-row:hover { background: #f1f5f9; }
+  .unit-row.selected { background: #fff1f2; border-left-color: #ff2d6a; }
+  .legend-chip { cursor: pointer; }
+  .legend-chip.active { outline: 2px solid #111827; }
+  input[type="range"] { width: 100%; accent-color: #2563eb; }
+  #viewer { width: 100%; height: 100%; display: block; touch-action: none; }
+  .tooltip { position: absolute; pointer-events: none; background: rgba(17,24,39,.92); color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; z-index: 20; }
+  @media (max-width: 820px) {
+    #layout { flex-direction: column; }
+    #panel { width: 100% !important; max-height: 42vh; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 상단 알약형 헤더 -->
+  <div class="flex flex-col items-center pt-2 pb-1 px-2 gap-2">
+    <div class="pill-header rounded-full px-4 py-1.5 text-[14px] font-bold text-slate-800 flex items-center gap-2">
+      <span class="text-rose-500">●</span><span>압구정 5구역</span><span class="text-slate-300">|</span><span>세대별 한강 조망 시뮬레이터</span>
     </div>
-  </body>
+    <!-- 탭 3개 -->
+    <div class="flex gap-2" role="tablist" aria-label="조망 모드">
+      <button class="tab-btn active" data-view="TOP_ORTHO" type="button" role="tab">단지배치도</button>
+      <button class="tab-btn" data-view="PERSP_3D" type="button" role="tab">입체 조감도</button>
+      <button class="tab-btn" data-view="PERSP_3D_SPLIT" type="button" role="tab">세대별 조망</button>
+    </div>
+  </div>
+
+  <!-- 본문: 3D 뷰어 + 우측 패널 -->
+  <div id="layout" class="flex flex-1 min-h-0 px-2 gap-2">
+    <section class="relative flex-1 min-w-0 rounded-xl overflow-hidden border border-slate-200 bg-[#dfe8ef]">
+      <canvas id="viewer" aria-label="3D 단지 뷰어"></canvas>
+      <div id="tooltip" class="tooltip" hidden></div>
+      <div class="absolute left-2 bottom-2 text-[11px] text-slate-600 bg-white/80 rounded px-2 py-1">마우스로 돌리고, 휠로 확대·축소할 수 있어요. 동을 클릭하면 해당 세대가 목록에서 표시돼요.</div>
+      <div id="imgState" class="absolute right-2 top-2 text-[11px] text-slate-600 bg-white/80 rounded px-2 py-1">배치도 이미지 로딩 중…</div>
+    </section>
+
+    <!-- 우측 패널 -->
+    <aside id="panel" class="w-[340px] shrink-0 bg-white rounded-xl border border-slate-200 overflow-y-auto">
+      <div class="p-3">
+        <div class="flex items-start gap-2">
+          <div class="w-1.5 self-stretch rounded bg-[#ff2d6a]"></div>
+          <div class="flex-1 min-w-0">
+            <h2 id="unitTitle" class="text-[15px] font-bold text-slate-900">- 145 (106동) (북서향)</h2>
+            <p id="unitDesc" class="text-[13px] text-slate-600 mt-0.5">106동 68F 북서 최전면 날개 · 한강·성수대교·서울숲 2면 코너창</p>
+          </div>
+          <button id="collapseBtn" type="button" class="w-7 h-7 rounded-full border border-slate-300 text-slate-600 shrink-0" title="접기/펼치기">+</button>
+        </div>
+
+        <div id="unitListWrap" class="mt-3">
+          <h3 class="text-[13px] font-bold text-slate-700 mb-1">세대 목록</h3>
+          <ul id="unitList" class="divide-y divide-slate-100"></ul>
+        </div>
+
+        <div class="mt-4">
+          <div class="flex justify-between items-baseline">
+            <label for="floorSlider" class="text-[13px] font-bold text-slate-700">층수</label>
+            <span id="floorLabel" class="text-[13px] font-bold text-blue-600">35층 / 68층</span>
+          </div>
+          <input id="floorSlider" type="range" min="3" max="68" step="1" value="35" />
+          <div class="flex gap-1.5 mt-1">
+            <button class="floor-btn flex-1 py-1 rounded border border-slate-300 text-[12px]" data-floor="10" type="button">10층</button>
+            <button class="floor-btn flex-1 py-1 rounded border border-slate-300 text-[12px]" data-floor="20" type="button">20층</button>
+            <button class="floor-btn flex-1 py-1 rounded border border-slate-300 text-[12px]" data-floor="30" type="button">30층</button>
+            <button class="floor-btn flex-1 py-1 rounded border border-slate-300 text-[12px]" data-floor="max" type="button">최고층</button>
+          </div>
+        </div>
+
+        <div class="mt-4 rounded-lg border border-slate-200 p-3 bg-slate-50">
+          <div class="text-[12px] text-slate-500">한강 조망 각도</div>
+          <div class="flex items-baseline gap-2">
+            <span id="viewAngle" class="text-[28px] leading-none font-extrabold text-slate-900">106°</span>
+            <span id="viewAngleText" class="text-[12px] text-slate-600">3층부터 앞동 지붕 위로 트임</span>
+          </div>
+          <div id="panoramaTier" class="text-[12px] font-bold text-rose-600 mt-1">파노라마 조망 · 240° 와이드</div>
+        </div>
+
+        <button id="goUnitView" type="button" class="w-full mt-3 py-2.5 rounded-lg bg-blue-600 text-white text-[14px] font-bold">세대별 조망 보기</button>
+        <button id="vertLock" type="button" class="w-full mt-2 py-2 rounded-lg border border-slate-300 text-[13px] text-slate-700">상하고정: OFF</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 하단 범례 -->
+  <div class="px-2 pt-2">
+    <div class="bg-white rounded-xl border border-slate-200 px-3 py-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[13px] font-bold text-slate-800">■ 범례 (클릭 시 해당 타입·동 강조)</span>
+        <button class="legend-chip active rounded-full border border-slate-300 px-3 py-1 text-[12px]" data-legend="all" type="button">전체 (1,397)</button>
+        <button class="legend-chip rounded-full border border-slate-300 px-3 py-1 text-[12px]" data-legend="pent" type="button">171·145·펜트</button>
+        <button class="legend-chip rounded-full border border-slate-300 px-3 py-1 text-[12px]" data-legend="mid" type="button">120·97·84</button>
+        <button class="legend-chip rounded-full border border-slate-300 px-3 py-1 text-[12px]" data-legend="small" type="button">72·59</button>
+        <button id="resetView" type="button" class="ml-auto rounded-full bg-slate-900 text-white px-4 py-1.5 text-[12px] font-bold">전체 보기</button>
+      </div>
+      <table class="w-full mt-2 text-[12px] text-slate-700">
+        <thead><tr class="text-left text-slate-500 border-b">
+          <th class="py-1 pr-2">구분</th><th class="py-1 pr-2">타입명</th><th class="py-1 pr-2">층수</th><th class="py-1 text-right">세대수</th>
+        </tr></thead>
+        <tbody id="legendTable"></tbody>
+        <tfoot><tr class="font-bold border-t"><td class="py-1" colspan="3">세대수 합계</td><td class="py-1 text-right">1,397</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- 하단 상태줄 -->
+  <div class="mt-2 bg-slate-900 text-white text-[12px] px-3 py-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
+    <span id="statusMode">모드: 단지배치도</span>
+    <span id="statusUnit">선택: 145 (106동) 북서향</span>
+    <span id="statusValid">검증: 대기 중</span>
+    <span class="ml-auto text-slate-400">배치·높이는 조망 시뮬레이션용 개략도입니다. 실제 동 배치·층수와 다를 수 있어요.</span>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+/* ============================ 데이터 (확인된 원본 데이터) ============================ */
+const IMAGE_URL = "https://raw.githubusercontent.com/kssagj/apgujeong5/main/ap5_page_1%20copy22.png";
+const IMAGE_SIZE = [1000, 850];   // 원본 loadedPolygonData 기준 이미지 크기
+const POLYGON_SCALE = 1.1;        // 원본 loadedPolygonData 기준 스케일
+
+const TOWER_DATA = [
+  { id: "101", name: "101동", floors: 18, x: 243, y: 249 },
+  { id: "102", name: "102동", floors: 19, x: 467, y: 237 },
+  { id: "103", name: "103동", floors: 20, x: 684, y: 243 },
+  { id: "105", name: "105동", floors: 46, x: 317, y: 342 },
+  { id: "106", name: "106동", floors: 68, x: 467, y: 369 },
+  { id: "107", name: "107동", floors: 49, x: 637, y: 357 },
+  { id: "108", name: "108동", floors: 29, x: 283, y: 498 },
+  { id: "109", name: "109동", floors: 47, x: 632, y: 510 },
+];
+
+// 세대 타입별 세대수는 배치도 이미지 속 범례에서 직접 확인 (합계 1,397 일치).
+const UNIT_DATA = [
+  { type: "59임대", count: 136, color: "#E8D9BE", tower: "108", floor: 19, dir: "남향",    desc: "59 타입 임대 · 단지 조경 조망" },
+  { type: "59분양", count: 220, color: "#F2D38A", tower: "108", floor: 19, dir: "남향",    desc: "59 타입 분양 · 단지 조경 조망" },
+  { type: "72",    count: 328, color: "#A8C9A1", tower: "108", floor: 29, dir: "북향",    desc: "72 타입 · 한강 부분 조망" },
+  { type: "84",    count: 224, color: "#B9D6F2", tower: "103", floor: 20, dir: "북향",    desc: "84 타입 · 한강 근경 조망" },
+  { type: "97",    count: 194, color: "#D6BFEA", tower: "105", floor: 46, dir: "북동향",  desc: "97 타입 · 한강·동호대교 조망" },
+  { type: "120",   count: 87,  color: "#FFD9B5", tower: "109", floor: 47, dir: "북동향",  desc: "120 타입 · 한강·청담대교 조망" },
+  { type: "145",   count: 123, color: "#FFD3A0", tower: "106", floor: 68, dir: "북서향",  desc: "106동 68F 북서 최전면 날개 · 한강·성수대교·서울숲 2면 코너창" },
+  { type: "171",   count: 78,  color: "#F8C8D8", tower: "107", floor: 49, dir: "북동향",  desc: "171 타입 · 한강·동호대교 파노라마 조망" },
+  { type: "184",   count: 5,   color: "#E2C48F", tower: "106", floor: 68, dir: "북향",    desc: "184 타입 펜트 · 한강 정면 파노라마" },
+  { type: "274",   count: 2,   color: "#C9B18C", tower: "106", floor: 68, dir: "북향",    desc: "274 타입 펜트 · 한강·서울숲 2면 파노라마" },
+];
+const TOTAL_UNITS = UNIT_DATA.reduce((s, u) => s + u.count, 0); // 1,397
+
+const LEGEND_COLOR_MAP = {};
+UNIT_DATA.forEach(u => { LEGEND_COLOR_MAP[u.type] = u.color; });
+LEGEND_COLOR_MAP["106동 강조"] = "#FF2D6A";
+
+// RECONSTRUCTED: 145 타입 조망각 106° + "3층부터 앞동 지붕 위로 트임"은 원본 확인값.
+// 그 외 타입의 각도는 원본 표가 전달되지 않아 층수·위치 기준 추정치로 표기.
+const VIEW_ANGLE_TABLE = {
+  "145": { angle: 106, text: "3층부터 앞동 지붕 위로 트임" },
+  "171": { angle: 98,  text: "5층부터 앞동 지붕 위로 트임" },
+  "184": { angle: 110, text: "3층부터 앞동 지붕 위로 트임" },
+  "274": { angle: 112, text: "3층부터 앞동 지붕 위로 트임" },
+  "120": { angle: 92,  text: "8층부터 한강 수면 조망" },
+  "97":  { angle: 88,  text: "10층부터 한강 수면 조망" },
+  "84":  { angle: 82,  text: "12층부터 한강 부분 조망" },
+  "72":  { angle: 76,  text: "15층부터 한강 부분 조망" },
+  "59분양": { angle: 68, text: "고층에서 한강 부분 조망" },
+  "59임대": { angle: 64, text: "고층에서 한강 부분 조망" },
+};
+// RECONSTRUCTED: 파노라마 등급 구분(원본 PANORAMA_TIERS 전문 미전달 — 층수 기준 재구성).
+const PANORAMA_TIERS = [
+  { minFloor: 40, label: "파노라마 조망 · 240° 와이드" },
+  { minFloor: 20, label: "와이드 조망 · 한강 파노라마" },
+  { minFloor: 3,  label: "한강 조망 · 앞동 위 트임" },
+];
+
+const RAW_BUILDING_LABELS = TOWER_DATA.map(t => ({ text: t.name + " " + t.floors + "F", x: t.x, y: t.y }));
+const RAW_BRIDGE_LABELS = [
+  { text: "동호대교", x: 120, y: 55 }, { text: "성수대교", x: 380, y: 45 },
+  { text: "영동대교", x: 640, y: 50 }, { text: "청담대교", x: 880, y: 60 },
+];
+const RAW_DISTRICT_LABELS = [
+  { text: "한강", x: 500, y: 28 }, { text: "서울숲", x: 830, y: 70 },
+  { text: "압구정 4구역", x: 60, y: 480 }, { text: "압구정 6구역", x: 945, y: 480 },
+  { text: "갤러리아 백화점", x: 830, y: 800 }, { text: "압구정 5구역", x: 500, y: 815 },
+];
+
+/* RECONSTRUCTED: 39개 폴리곤 — 배치도 이미지를 보고 추정한 건물 외곽선 좌표.
+   원본 loadedPolygonData 좌표 전문이 전달되지 않았으므로, 이 좌표는 원본과
+   다를 수 있다. 좌표계: 이미지 공간 1000 x 850, scale 1.1 적용 전 기준. */
+const loadedPolygonData = [{"id": "p101", "tower": "101", "type": "84", "floors": 18, "points": [[266.0, 270.0], [266.0, 228.0], [220.0, 228.0], [220.0, 270.0]]}, {"id": "p102", "tower": "102", "type": "97", "floors": 19, "points": [[495.0, 254.0], [495.0, 220.0], [439.0, 220.0], [439.0, 254.0]]}, {"id": "p103", "tower": "103", "type": "120", "floors": 20, "points": [[706.0, 266.0], [706.0, 220.0], [662.0, 220.0], [662.0, 266.0]]}, {"id": "p105w1", "tower": "105", "type": "145", "floors": 46, "points": [[349.5, 395.7], [370.7, 374.5], [326.9, 330.7], [305.7, 351.9]]}, {"id": "p105w2", "tower": "105", "type": "120", "floors": 46, "points": [[263.3, 374.5], [284.5, 395.7], [328.3, 351.9], [307.1, 330.7]]}, {"id": "p105w3", "tower": "105", "type": "97", "floors": 46, "points": [[284.5, 288.3], [263.3, 309.5], [307.1, 353.3], [328.3, 332.1]]}, {"id": "p105w4", "tower": "105", "type": "84", "floors": 46, "points": [[370.7, 309.5], [349.5, 288.3], [305.7, 332.1], [326.9, 353.3]]}, {"id": "p105c", "tower": "105", "type": "145", "floors": 46, "points": [[317.0, 366.0], [341.0, 342.0], [317.0, 318.0], [293.0, 342.0]]}, {"id": "p106w1", "tower": "106", "type": "145", "floors": 49, "points": [[499.5, 422.7], [520.7, 401.5], [476.9, 357.7], [455.7, 378.9]]}, {"id": "p106w2", "tower": "106", "type": "171", "floors": 49, "points": [[413.3, 401.5], [434.5, 422.7], [478.3, 378.9], [457.1, 357.7]]}, {"id": "p106w3", "tower": "106", "type": "120", "floors": 49, "points": [[434.5, 315.3], [413.3, 336.5], [457.1, 380.3], [478.3, 359.1]]}, {"id": "p106w4", "tower": "106", "type": "97", "floors": 49, "points": [[520.7, 336.5], [499.5, 315.3], [455.7, 359.1], [476.9, 380.3]]}, {"id": "p106c", "tower": "106", "type": "145", "floors": 68, "points": [[467.0, 393.0], [491.0, 369.0], [467.0, 345.0], [443.0, 369.0]]}, {"id": "p107w1", "tower": "107", "type": "171", "floors": 49, "points": [[669.5, 410.7], [690.7, 389.5], [646.9, 345.7], [625.7, 366.9]]}, {"id": "p107w2", "tower": "107", "type": "145", "floors": 49, "points": [[583.3, 389.5], [604.5, 410.7], [648.3, 366.9], [627.1, 345.7]]}, {"id": "p107w3", "tower": "107", "type": "120", "floors": 49, "points": [[604.5, 303.3], [583.3, 324.5], [627.1, 368.3], [648.3, 347.1]]}, {"id": "p107w4", "tower": "107", "type": "84", "floors": 49, "points": [[690.7, 324.5], [669.5, 303.3], [625.7, 347.1], [646.9, 368.3]]}, {"id": "p107c", "tower": "107", "type": "171", "floors": 49, "points": [[637.0, 381.0], [661.0, 357.0], [637.0, 333.0], [613.0, 357.0]]}, {"id": "p108w1", "tower": "108", "type": "84", "floors": 19, "points": [[315.5, 551.7], [336.7, 530.5], [292.9, 486.7], [271.7, 507.9]]}, {"id": "p108w2", "tower": "108", "type": "72", "floors": 19, "points": [[229.3, 530.5], [250.5, 551.7], [294.3, 507.9], [273.1, 486.7]]}, {"id": "p108w3", "tower": "108", "type": "97", "floors": 19, "points": [[250.5, 444.3], [229.3, 465.5], [273.1, 509.3], [294.3, 488.1]]}, {"id": "p108w4", "tower": "108", "type": "72", "floors": 19, "points": [[336.7, 465.5], [315.5, 444.3], [271.7, 488.1], [292.9, 509.3]]}, {"id": "p108c", "tower": "108", "type": "84", "floors": 29, "points": [[283.0, 522.0], [307.0, 498.0], [283.0, 474.0], [259.0, 498.0]]}, {"id": "p109w1", "tower": "109", "type": "120", "floors": 45, "points": [[664.5, 563.7], [685.7, 542.5], [641.9, 498.7], [620.7, 519.9]]}, {"id": "p109w2", "tower": "109", "type": "145", "floors": 45, "points": [[578.3, 542.5], [599.5, 563.7], [643.3, 519.9], [622.1, 498.7]]}, {"id": "p109w3", "tower": "109", "type": "97", "floors": 45, "points": [[599.5, 456.3], [578.3, 477.5], [622.1, 521.3], [643.3, 500.1]]}, {"id": "p109w4", "tower": "109", "type": "84", "floors": 45, "points": [[685.7, 477.5], [664.5, 456.3], [620.7, 500.1], [641.9, 521.3]]}, {"id": "p109c", "tower": "109", "type": "120", "floors": 47, "points": [[632.0, 534.0], [656.0, 510.0], [632.0, 486.0], [608.0, 510.0]]}, {"id": "f-aqua", "tower": "아쿠아 커뮤니티", "type": "84", "floors": 2, "points": [[422.0, 230.0], [422.0, 200.0], [358.0, 200.0], [358.0, 230.0]]}, {"id": "f-family", "tower": "패밀리 커뮤니티", "type": "72", "floors": 2, "points": [[201.0, 319.0], [201.0, 291.0], [149.0, 291.0], [149.0, 319.0]]}, {"id": "f-life", "tower": "라이프 커뮤니티", "type": "97", "floors": 2, "points": [[793.0, 350.0], [793.0, 320.0], [737.0, 320.0], [737.0, 350.0]]}, {"id": "f-kids", "tower": "키즈 커뮤니티", "type": "72", "floors": 2, "points": [[273.0, 620.0], [273.0, 590.0], [217.0, 590.0], [217.0, 620.0]]}, {"id": "f-edu", "tower": "에듀 커뮤니티", "type": "97", "floors": 2, "points": [[793.0, 620.0], [793.0, 590.0], [737.0, 590.0], [737.0, 620.0]]}, {"id": "f-forest", "tower": "포레스트 커뮤니티", "type": "84", "floors": 2, "points": [[461.0, 720.0], [461.0, 690.0], [399.0, 690.0], [399.0, 720.0]]}, {"id": "f-retail", "tower": "근린생활시설", "type": "59", "floors": 1, "points": [[846.0, 718.0], [846.0, 692.0], [804.0, 692.0], [804.0, 718.0]]}, {"id": "f-gate-n", "tower": "주출입구(북)", "type": "59", "floors": 1, "points": [[595.0, 182.0], [595.0, 168.0], [525.0, 168.0], [525.0, 182.0]]}, {"id": "f-gate-w", "tower": "주출입구(서)", "type": "59", "floors": 1, "points": [[172.0, 450.0], [172.0, 390.0], [158.0, 390.0], [158.0, 450.0]]}, {"id": "f-gate-e", "tower": "주출입구(동)", "type": "59", "floors": 1, "points": [[857.0, 500.0], [857.0, 440.0], [843.0, 440.0], [843.0, 500.0]]}, {"id": "f-sunken", "tower": "선큰가든", "type": "72", "floors": 1, "points": [[730.0, 756.0], [730.0, 734.0], [670.0, 734.0], [670.0, 756.0]]}];
+
+const STATE = {
+  viewMode: "TOP_ORTHO",
+  selectedType: "145",
+  selectedTower: "106",
+  floor: 35,
+  maxFloor: 68,
+  legendFilter: "all",
+  verticalLock: false,
+  imageLoaded: false,
+};
+/* ============================ Three.js 장면 ============================ */
+// 좌표 변환: 이미지 공간(1000x850) -> 월드 공간. 이미지 위쪽(북쪽, 한강 방향)이 -Z.
+function imgToWorld(px, py) {
+  return { x: (px - IMAGE_SIZE[0] / 2) * POLYGON_SCALE, z: (py - IMAGE_SIZE[1] / 2) * POLYGON_SCALE };
+}
+const FLOOR_HEIGHT = 3; // 1층 = 3m
+
+let renderer, scene, camera, controls, clock;
+let planMesh = null, fanMesh = null, fanLine = null;
+const buildingMeshes = [];   // { mesh, tower, type, floors }
+const labelSprites = [];
+let flyAnim = null;
+
+function makeTextSprite(text, opts) {
+  opts = opts || {};
+  const fs = opts.fontSize || 44, pad = 14;
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d");
+  ctx.font = "bold " + fs + "px 'Noto Sans KR', sans-serif";
+  const w = Math.ceil(ctx.measureText(text).width) + pad * 2;
+  c.width = w; c.height = fs + pad * 2;
+  const ctx2 = c.getContext("2d");
+  ctx2.font = "bold " + fs + "px 'Noto Sans KR', sans-serif";
+  ctx2.fillStyle = opts.bg || "rgba(255,255,255,0.92)";
+  ctx2.strokeStyle = opts.border || "rgba(15,23,42,0.25)";
+  ctx2.lineWidth = 2;
+  roundRect(ctx2, 0, 0, c.width, c.height, 16);
+  ctx2.fill(); ctx2.stroke();
+  ctx2.fillStyle = opts.color || "#0f172a";
+  ctx2.textBaseline = "middle";
+  ctx2.fillText(text, pad, c.height / 2 + 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const spr = new THREE.Sprite(mat);
+  const scale = opts.scale || 0.55;
+  spr.scale.set(c.width * scale / 10, c.height * scale / 10, 1);
+  return spr;
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function initThree() {
+  const canvas = document.getElementById("viewer");
+  renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); // [V2-1] 모바일 발열/끊김 완화
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xdfe8ef);
+  camera = new THREE.PerspectiveCamera(45, 1, 1, 5000);
+  controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI * 0.49;
+  controls.minDistance = 120;
+  controls.maxDistance = 2200;
+  clock = new THREE.Clock();
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+  sun.position.set(300, 600, 200);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -700; sun.shadow.camera.right = 700;
+  sun.shadow.camera.top = 700; sun.shadow.camera.bottom = -700;
+  scene.add(sun);
+
+  applyPlanImage();
+  buildSinglePolygonBuildings();
+  buildBuildings3D();
+  buildLabels();
+  buildViewFan();
+  setViewMode("TOP_ORTHO");
+  resize();
+  window.addEventListener("resize", resize);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointerup", onPointerUp);
+  animate();
+  runAutomatedValidationGates();
+}
+
+function resize() {
+  const wrap = document.getElementById("viewer").parentElement;
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function applyPlanImage() {
+  // 폴백용 맨바닥: 이미지 로딩 전/실패 시에도 폴리곤 건물·라벨이 보이게 한다.
+  const groundGeo = new THREE.PlaneGeometry(IMAGE_SIZE[0] * POLYGON_SCALE, IMAGE_SIZE[1] * POLYGON_SCALE);
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0xdfe8ef, roughness: 1 });
+  planMesh = new THREE.Mesh(groundGeo, groundMat);
+  planMesh.rotation.x = -Math.PI / 2;
+  planMesh.receiveShadow = true;
+  scene.add(planMesh);
+
+  const badge = document.getElementById("imgState");
+  // [V2-2] 8초 안에 이미지가 안 오면 폴백 확정 (회색 빈 캔버스 방지)
+  setTimeout(function () {
+    if (!STATE.imageLoaded) {
+      badge.textContent = "배치도 이미지 로딩 지연 — 폴리곤 건물만 표시";
+    }
+  }, 8000);
+  new THREE.TextureLoader().load(IMAGE_URL,
+    function (tex) {
+      tex.anisotropy = 4;
+      planMesh.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+      planMesh.material.needsUpdate = true;
+      STATE.imageLoaded = true;
+      badge.textContent = "배치도 이미지 로딩 완료";
+      setTimeout(function () { badge.style.display = "none"; }, 1500);
+      document.getElementById("statusValid").textContent += " · 이미지 OK";
+    },
+    undefined,
+    function () {
+      // [V2] 이미지 실패 시에도 폴리곤 건물만으로 보이게 폴백 유지
+      STATE.imageLoaded = false;
+      badge.textContent = "배치도 이미지 로딩 실패 — 폴리곤 건물만 표시";
+    });
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function buildSinglePolygonBuildings() {
+  const shape = function (points) {
+    const s = new THREE.Shape();
+    points.forEach(function (p, i) {
+      const w = imgToWorld(p[0], p[1]);
+      if (i === 0) s.moveTo(w.x, -w.z); else s.lineTo(w.x, -w.z);
+    });
+    s.closePath();
+    return s;
+  };
+  loadedPolygonData.forEach(function (poly) {
+    const h = poly.floors * FLOOR_HEIGHT;
+    const geo = new THREE.ExtrudeGeometry(shape(poly.points), { depth: h, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2); // XY 평면 -> XZ 평면. Extrude 깊이가 +Y(위쪽)가 된다.
+    const color = LEGEND_COLOR_MAP[poly.type] || "#cbd5e1";
+    const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.85, metalness: 0.05 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.userData = { polyId: poly.id, tower: poly.tower, type: poly.type, floors: poly.floors };
+    scene.add(mesh);
+    buildingMeshes.push({ mesh: mesh, tower: poly.tower, type: poly.type, floors: poly.floors });
+  });
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function buildBuildings3D() {
+  // 폴리곤 건물 위에 동별 강조 테두리(선택 시 #FF2D6A)를 얹는다.
+  buildingMeshes.forEach(function (b) {
+    const edges = new THREE.EdgesGeometry(b.mesh.geometry, 25);
+    const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.35 }));
+    line.position.copy(b.mesh.position);
+    line.userData.isEdge = true;
+    scene.add(line);
+    b.edge = line;
+  });
+  highlightTower(STATE.selectedTower);
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function buildLabels() {
+  function place(list, opts) {
+    list.forEach(function (lb) {
+      const w = imgToWorld(lb.x, lb.y);
+      const spr = makeTextSprite(lb.text, opts);
+      spr.position.set(w.x, 8, w.z);
+      scene.add(spr);
+      labelSprites.push(spr);
+    });
+  }
+  place(RAW_BUILDING_LABELS, { fontSize: 40, color: "#0f172a", scale: 0.6 });
+  place(RAW_BRIDGE_LABELS, { fontSize: 40, color: "#1d4ed8", bg: "rgba(219,234,254,0.92)", scale: 0.6 });
+  place(RAW_DISTRICT_LABELS, { fontSize: 38, color: "#475569", bg: "rgba(255,255,255,0.85)", scale: 0.55 });
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function buildViewFan() {
+  const unit = UNIT_DATA.find(function (u) { return u.type === STATE.selectedType; });
+  const tower = TOWER_DATA.find(function (t) { return t.id === STATE.selectedTower; });
+  const angle = (VIEW_ANGLE_TABLE[STATE.selectedType] || { angle: 90 }).angle;
+  const w = imgToWorld(tower.x, tower.y);
+  const origin = new THREE.Vector3(w.x, 2, w.z);
+  const radius = 520;
+  const half = THREE.MathUtils.degToRad(angle / 2);
+  // 북쪽(-Z)을 중심으로 부채꼴 (핑크색 조망 영역)
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  const segs = 40;
+  for (let i = 0; i <= segs; i++) {
+    const phi = -half + (angle * Math.PI / 180) * (i / segs); // -half..+half, 0 = 북쪽
+    shape.lineTo(Math.sin(phi) * radius, Math.cos(phi) * radius); // shape +Y -> 월드 -Z(북)
+  }
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape);
+  geo.rotateX(-Math.PI / 2);
+  if (fanMesh) { scene.remove(fanMesh); fanMesh.geometry.dispose(); }
+  fanMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff2d6a, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+  fanMesh.position.copy(origin);
+  scene.add(fanMesh);
+}
+
+function highlightTower(towerId) {
+  buildingMeshes.forEach(function (b) {
+    const sel = (b.tower === towerId);
+    b.mesh.material.emissive = new THREE.Color(sel ? 0xff2d6a : 0x000000);
+    b.mesh.material.emissiveIntensity = sel ? 0.35 : 0;
+    if (b.edge) b.edge.material.color = new THREE.Color(sel ? 0xff2d6a : 0x64748b);
+    if (b.edge) b.edge.material.opacity = sel ? 0.9 : 0.35;
+  });
+}
+
+function flyTo(camPos, target, durationMs) {
+  // [V2] 부드러운 카메라 이동 — 원본 selectUnitLine 동작은 그대로 두고 연출만 추가
+  flyAnim = {
+    t: 0, dur: durationMs || 1100,
+    fromPos: camera.position.clone(), toPos: camPos.clone(),
+    fromTg: controls.target.clone(), toTg: target.clone(),
+  };
+}
+
+function towerWorld(towerId) {
+  const t = TOWER_DATA.find(function (x) { return x.id === towerId; });
+  const w = imgToWorld(t.x, t.y);
+  return { x: w.x, z: w.z, floors: t.floors };
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function selectUnitLine(type) {
+  const unit = UNIT_DATA.find(function (u) { return u.type === type; });
+  if (!unit) return;
+  STATE.selectedType = type;
+  STATE.selectedTower = unit.tower;
+  STATE.maxFloor = TOWER_DATA.find(function (t) { return t.id === unit.tower; }).floors;
+  const slider = document.getElementById("floorSlider");
+  slider.max = STATE.maxFloor;
+  if (STATE.floor > STATE.maxFloor) { STATE.floor = STATE.maxFloor; slider.value = STATE.floor; }
+  document.getElementById("unitTitle").textContent = "- " + type + " (" + unit.tower + "동) (" + unit.dir + ")";
+  document.getElementById("unitDesc").textContent = unit.tower + "동 " + unit.floor + "F " + unit.dir + " · " + unit.desc;
+  document.getElementById("floorLabel").textContent = STATE.floor + "층 / " + STATE.maxFloor + "층";
+  const va = VIEW_ANGLE_TABLE[type] || { angle: 90, text: "" };
+  document.getElementById("viewAngle").textContent = va.angle + "°";
+  document.getElementById("viewAngleText").textContent = va.text;
+  document.getElementById("panoramaTier").textContent = panoramaTierFor(STATE.floor);
+  document.getElementById("statusUnit").textContent = "선택: " + type + " (" + unit.tower + "동) " + unit.dir;
+  document.querySelectorAll("#unitList .unit-row").forEach(function (li) {
+    li.classList.toggle("selected", li.dataset.type === type);
+  });
+  highlightTower(unit.tower);
+  buildViewFan();
+  // 카메라: 해당 동·층 방향으로 부드럽게 이동
+  const tw = towerWorld(unit.tower);
+  const eyeH = STATE.floor * FLOOR_HEIGHT + 40;
+  flyTo(
+    new THREE.Vector3(tw.x + 260, eyeH + 180, tw.z + 320),
+    new THREE.Vector3(tw.x, STATE.floor * FLOOR_HEIGHT * 0.5, tw.z),
+    1100);
+}
+
+function panoramaTierFor(floor) {
+  for (let i = 0; i < PANORAMA_TIERS.length; i++) {
+    if (floor >= PANORAMA_TIERS[i].minFloor) return PANORAMA_TIERS[i].label;
+  }
+  return PANORAMA_TIERS[PANORAMA_TIERS.length - 1].label;
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function setViewMode(mode) {
+  STATE.viewMode = mode;
+  document.querySelectorAll(".tab-btn").forEach(function (b) {
+    b.classList.toggle("active", b.dataset.view === mode);
+  });
+  const names = { TOP_ORTHO: "단지배치도", PERSP_3D: "입체 조감도", PERSP_3D_SPLIT: "세대별 조망" };
+  document.getElementById("statusMode").textContent = "모드: " + (names[mode] || mode);
+  if (!camera) return;
+  if (mode === "TOP_ORTHO") {
+    flyTo(new THREE.Vector3(0, 1050, 60), new THREE.Vector3(0, 0, 0), 900);
+  } else if (mode === "PERSP_3D") {
+    flyTo(new THREE.Vector3(420, 520, 640), new THREE.Vector3(0, 0, 0), 900);
+  } else if (mode === "PERSP_3D_SPLIT") {
+    goToUnitView();
+  }
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function resetView() {
+  STATE.legendFilter = "all";
+  document.querySelectorAll(".legend-chip").forEach(function (c) {
+    c.classList.toggle("active", c.dataset.legend === "all");
+  });
+  applyLegendFilter();
+  selectUnitLine("145");
+  setViewMode("TOP_ORTHO");
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function toggleLegend(key) {
+  STATE.legendFilter = key;
+  document.querySelectorAll(".legend-chip").forEach(function (c) {
+    c.classList.toggle("active", c.dataset.legend === key);
+  });
+  applyLegendFilter();
+}
+function applyLegendFilter() {
+  const groups = { pent: ["171", "145", "184", "274"], mid: ["120", "97", "84"], small: ["72", "59임대", "59분양"] };
+  const keep = STATE.legendFilter === "all" ? null : groups[STATE.legendFilter];
+  buildingMeshes.forEach(function (b) {
+    const show = !keep || keep.indexOf(b.type) !== -1;
+    b.mesh.visible = show;
+    if (b.edge) b.edge.visible = show;
+  });
+  document.querySelectorAll("#unitList .unit-row").forEach(function (li) {
+    li.style.display = (!keep || keep.indexOf(li.dataset.type) !== -1) ? "" : "none";
+  });
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function toggleRightPanel() {
+  const wrap = document.getElementById("unitListWrap");
+  const hidden = wrap.style.display === "none";
+  wrap.style.display = hidden ? "" : "none";
+  document.getElementById("collapseBtn").textContent = hidden ? "+" : "–";
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function filterLegend(key) { toggleLegend(key); }
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function changeFloor(f) {
+  const slider = document.getElementById("floorSlider");
+  if (f === "max") f = STATE.maxFloor;
+  STATE.floor = Math.max(3, Math.min(STATE.maxFloor, parseInt(f, 10) || 3));
+  slider.value = STATE.floor;
+  onFloorSlider();
+}
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function setFloor(f) { changeFloor(f); }
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function onFloorSlider() {
+  const slider = document.getElementById("floorSlider");
+  STATE.floor = parseInt(slider.value, 10);
+  document.getElementById("floorLabel").textContent = STATE.floor + "층 / " + STATE.maxFloor + "층";
+  document.getElementById("panoramaTier").textContent = panoramaTierFor(STATE.floor);
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function goToUnitView() {
+  setViewModeSilent("PERSP_3D_SPLIT");
+  const tw = towerWorld(STATE.selectedTower);
+  const eyeH = STATE.floor * FLOOR_HEIGHT;
+  // 선택 세대 층 높이에서 한강(북쪽) 방향을 보는 창문 시점
+  flyTo(
+    new THREE.Vector3(tw.x + 40, eyeH + 6, tw.z + 60),
+    new THREE.Vector3(tw.x - 60, eyeH + 4, tw.z - 520),
+    1100);
+}
+function setViewModeSilent(mode) {
+  STATE.viewMode = mode;
+  document.querySelectorAll(".tab-btn").forEach(function (b) {
+    b.classList.toggle("active", b.dataset.view === mode);
+  });
+  document.getElementById("statusMode").textContent = "모드: 세대별 조망";
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function toggleVerticalLock() {
+  STATE.verticalLock = !STATE.verticalLock;
+  document.getElementById("vertLock").textContent = "상하고정: " + (STATE.verticalLock ? "ON" : "OFF");
+  controls.enablePan = !STATE.verticalLock;
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function runAutomatedValidationGates() {
+  const checks = [];
+  checks.push(["세대 합계 1,397", TOTAL_UNITS === 1397]);
+  checks.push(["폴리곤 39개", loadedPolygonData.length === 39]);
+  checks.push(["동 8개", TOWER_DATA.length === 8]);
+  checks.push(["타입 10종", UNIT_DATA.length === 10]);
+  checks.push(["조망각 145=106°", VIEW_ANGLE_TABLE["145"].angle === 106]);
+  const bad = checks.filter(function (c) { return !c[1]; });
+  const el = document.getElementById("statusValid");
+  el.textContent = "검증: " + (bad.length === 0 ? "통과(" + checks.length + "/" + checks.length + ")" : "실패: " + bad.map(function (b) { return b[0]; }).join(", "));
+  console.log("[validation]", checks);
+  return bad.length === 0;
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 (pointermove 핸들러) */
+let downPos = null;
+function onPointerMove(e) {
+  const canvas = document.getElementById("viewer");
+  const rect = canvas.getBoundingClientRect();
+  const mx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  const my = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera({ x: mx, y: my }, camera);
+  const hits = ray.intersectObjects(buildingMeshes.map(function (b) { return b.mesh; }));
+  const tip = document.getElementById("tooltip");
+  if (hits.length) {
+    const u = hits[0].object.userData;
+    tip.hidden = false;
+    tip.textContent = u.tower + "동 · " + u.type + " 타입 · " + u.floors + "F";
+    tip.style.left = (e.clientX - rect.left + 12) + "px";
+    tip.style.top = (e.clientY - rect.top + 12) + "px";
+    canvas.style.cursor = "pointer";
+  } else {
+    tip.hidden = true;
+    canvas.style.cursor = "";
+  }
+}
+function onPointerDown(e) { downPos = { x: e.clientX, y: e.clientY }; flyAnim = null; }
+function onPointerUp(e) {
+  // [V2] 3D 클릭 → 우측 패널·범례 동기화 (드래그와 클릭 구분)
+  if (!downPos) return;
+  const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+  downPos = null;
+  if (moved > 6) return;
+  const canvas = document.getElementById("viewer");
+  const rect = canvas.getBoundingClientRect();
+  const mx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  const my = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera({ x: mx, y: my }, camera);
+  const hits = ray.intersectObjects(buildingMeshes.map(function (b) { return b.mesh; }));
+  if (hits.length) {
+    const u = hits[0].object.userData;
+    if (u.type && UNIT_DATA.some(function (x) { return x.type === u.type; })) selectUnitLine(u.type);
+    else if (u.tower) {
+      const rep = UNIT_DATA.find(function (x) { return x.tower === u.tower; });
+      if (rep) selectUnitLine(rep.type);
+    }
+  }
+}
+
+/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (flyAnim) {
+    flyAnim.t += dt * 1000;
+    const k = Math.min(1, flyAnim.t / flyAnim.dur);
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // easeInOutCubic
+    camera.position.lerpVectors(flyAnim.fromPos, flyAnim.toPos, e);
+    controls.target.lerpVectors(flyAnim.fromTg, flyAnim.toTg, e);
+    if (k >= 1) flyAnim = null;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+/* ============================ UI 배선 ============================ */
+function buildUnitList() {
+  const ul = document.getElementById("unitList");
+  UNIT_DATA.forEach(function (u) {
+    const li = document.createElement("li");
+    li.className = "unit-row flex items-center gap-2 py-2 px-1 rounded" + (u.type === STATE.selectedType ? " selected" : "");
+    li.dataset.type = u.type;
+    li.innerHTML =
+      '<span class="w-3.5 h-3.5 rounded-sm shrink-0" style="background:' + u.color + ';border:1px solid rgba(0,0,0,.2)"></span>' +
+      '<span class="flex-1 min-w-0"><span class="block text-[13px] font-bold text-slate-800">- ' + u.type + ' (' + u.tower + '동) (' + u.dir + ')</span>' +
+      '<span class="block text-[12px] text-slate-500 truncate">' + u.desc + '</span></span>' +
+      '<span class="text-[12px] text-slate-500 shrink-0">' + u.count + '세대</span>' +
+      '<span class="text-slate-400 shrink-0">+</span>';
+    li.addEventListener("click", function () { selectUnitLine(u.type); });
+    ul.appendChild(li);
+  });
+}
+function buildLegendTable() {
+  const tb = document.getElementById("legendTable");
+  UNIT_DATA.forEach(function (u) {
+    const tr = document.createElement("tr");
+    tr.className = "border-b border-slate-100";
+    tr.innerHTML =
+      '<td class="py-1 pr-2"><span class="inline-block w-3.5 h-3.5 rounded-sm align-middle" style="background:' + u.color + ';border:1px solid rgba(0,0,0,.2)"></span></td>' +
+      '<td class="py-1 pr-2 font-bold">' + u.type + '</td>' +
+      '<td class="py-1 pr-2">' + u.tower + '동 ' + u.floor + 'F</td>' +
+      '<td class="py-1 text-right">' + u.count + '</td>';
+    tr.style.cursor = "pointer";
+    tr.addEventListener("click", function () { selectUnitLine(u.type); });
+    tb.appendChild(tr);
+  });
+}
+
+document.querySelectorAll(".tab-btn").forEach(function (b) {
+  b.addEventListener("click", function () { setViewMode(b.dataset.view); });
+});
+document.querySelectorAll(".legend-chip").forEach(function (c) {
+  c.addEventListener("click", function () { toggleLegend(c.dataset.legend); });
+});
+document.querySelectorAll(".floor-btn").forEach(function (b) {
+  b.addEventListener("click", function () { changeFloor(b.dataset.floor); });
+});
+document.getElementById("floorSlider").addEventListener("input", onFloorSlider);
+document.getElementById("goUnitView").addEventListener("click", goToUnitView);
+document.getElementById("vertLock").addEventListener("click", toggleVerticalLock);
+document.getElementById("resetView").addEventListener("click", resetView);
+document.getElementById("collapseBtn").addEventListener("click", toggleRightPanel);
+
+buildUnitList();
+buildLegendTable();
+initThree();
+selectUnitLine("145");
+</script>
+</body>
 </html>
