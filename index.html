@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>세대별 한강 조망 시뮬레이터 — 압구정 5구역</title>
+    <script type="module" crossorigin src="./assets/index-CZxUiFO8.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-UrvhtmZY.css">
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div>
+          <h1>세대별 한강 조망 시뮬레이터</h1>
+          <p class="subtitle">압구정 5구역 · 한강 조망 · 편집용 사본 개선 버전</p>
+        </div>
+        <button id="resetView" type="button">전체 보기</button>
+      </header>
+
+      <nav class="tabs" role="tablist" aria-label="조망 모드">
+        <button class="tab active" data-view="site" type="button" role="tab">단지배치도</button>
+        <button class="tab" data-view="aerial" type="button" role="tab">입체 조감도</button>
+        <button class="tab" data-view="unit" type="button" role="tab">세대별 조망</button>
+      </nav>
+
+      <main class="layout">
+        <section class="viewer-wrap">
+          <div id="viewer" aria-label="3D 단지 뷰어"></div>
+          <div id="tooltip" class="tooltip" hidden></div>
+          <div class="legend" aria-label="범례">
+            <span class="legend-title">■ 범례 (클릭 시 해당 타입·동 강조)</span>
+            <button class="legend-chip" data-legend="river" type="button">한강 조망 우수</button>
+            <button class="legend-chip" data-legend="high" type="button">고층 (40F 이상)</button>
+            <button class="legend-chip" data-legend="mid" type="button">중층 (20–39F)</button>
+            <button class="legend-chip" data-legend="low" type="button">저층 (20F 미만)</button>
+            <button class="legend-chip" data-legend="all" type="button">전체</button>
+          </div>
+          <p class="hint">마우스로 돌리고, 휠로 확대·축소할 수 있어요. 동을 클릭하면 해당 세대가 목록에서 표시돼요.</p>
+        </section>
+
+        <aside class="panel">
+          <h2>세대 목록</h2>
+          <p class="panel-desc">세대를 누르면 카메라가 해당 동·층으로 부드럽게 이동해요.</p>
+          <ul id="unitList" class="unit-list"></ul>
+          <div id="detail" class="detail" aria-live="polite">
+            <h3>세대를 선택해 주세요</h3>
+            <p>목록이나 3D 건물 중 하나를 눌러보세요.</p>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="footnote">
+        배치·높이는 조망 시뮬레이션용 개략도입니다. 실제 동 배치·층수와 다를 수 있어요.
+      </footer>
+    </div>
+  </body>
+</html>
