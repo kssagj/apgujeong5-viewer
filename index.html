@@ -9,6 +9,12 @@
          + OrbitControls damping (원본 동작 변경 없이 연출만 추가)
   [V2-4] 3D 건물 클릭 시 우측 패널·범례와 양방향 동기화
          (드래그와 클릭 구분, raycast)
+  [V2-5] 모바일 버그 수정(2026-12-11): 모바일(≤820px)에서 정보 패널·범례가
+         지도를 가리던 문제. 모바일은 패널/범례를 기본 접힘 상태로 시작하고,
+         지도가 먼저 보이게 함. 패널은 하단 시트(최대 60vh, 내부 스크롤)로
+         지도 위에 겹쳐 뜨고, "정보 보기"/"✕ 닫기" 버튼 문구를 명확히 함.
+         범례도 "범례 보기"/"범례 닫기" 버튼으로 접었다 폈다 할 수 있게 함.
+         데스크톱 기본 상태(패널·범례 펼침)는 그대로 유지.
   그 외 UI(탭/범례/패널/색상/문구)는 원본 재구성본과 동일하다.
 -->
 <!--
@@ -77,9 +83,28 @@
   input[type="range"] { width: 100%; accent-color: #2563eb; }
   #viewer { width: 100%; height: 100%; display: block; touch-action: none; }
   .tooltip { position: absolute; pointer-events: none; background: rgba(17,24,39,.92); color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; z-index: 20; }
+  #app { position: relative; }
+  /* [V2-5] 지도 위에 떠 있는 모바일용 버튼. 기본은 숨김, 모바일에서만 JS와 함께 표시. */
+  .map-fab { position: absolute; z-index: 30; display: none; padding: 9px 15px; border-radius: 999px; font-size: 13px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.25); cursor: pointer; }
+  #showInfoBtn { right: 12px; bottom: 64px; background: #111827; color: #fff; border: 1px solid #111827; }
+  #mapResetBtn { left: 12px; bottom: 64px; background: #fff; color: #111827; border: 1px solid #e2e8f0; }
+  #legendToggleBtn { display: none; }
+  /* [V2-5] 패널 접힘 상태: 데스크톱은 숨김, 모바일은 하단으로 밀어내는 시트. */
+  #panel.is-collapsed { display: none; }
   @media (max-width: 820px) {
-    #layout { flex-direction: column; }
-    #panel { width: 100% !important; max-height: 42vh; }
+    #app { height: 100vh; height: 100dvh; }
+    #layout { flex-direction: column; position: relative; flex: 1 1 auto; min-height: 0; }
+    /* 지도가 레이아웃 전체를 차지하게: 패널은 흐름에서 빼서 지도 위에 겹친다. */
+    #layout > section { position: absolute; inset: 0; }
+    #panel { position: absolute; left: 8px; right: 8px; bottom: 8px; width: auto !important; max-height: 60vh; max-height: 60dvh; z-index: 40; box-shadow: 0 -8px 24px rgba(0,0,0,.25); border-radius: 16px; transition: transform .25s ease, visibility 0s linear; }
+    #panel.is-collapsed { display: block; transform: translateY(calc(100% + 20px)); visibility: hidden; transition: transform .25s ease, visibility 0s .25s; }
+    #panel:not(.is-collapsed) { transform: translateY(0); visibility: visible; }
+    /* 범례: 지도 하단에 떠 있는 얇은 바. 본문(칩+표)은 기본 접힘. */
+    #legendWrap { position: absolute; left: 8px; right: 8px; bottom: 34px; z-index: 35; padding: 0 !important; }
+    #legendWrap.is-collapsed #legendBody { display: none; }
+    #legendWrap:not(.is-collapsed) #legendBody { display: block; max-height: 50vh; max-height: 50dvh; overflow-y: auto; }
+    #legendToggleBtn { display: inline-block; }
+    .map-fab { display: block; }
   }
 </style>
 </head>
@@ -103,6 +128,9 @@
     <section class="relative flex-1 min-w-0 rounded-xl overflow-hidden border border-slate-200 bg-[#dfe8ef]">
       <canvas id="viewer" aria-label="3D 단지 뷰어"></canvas>
       <div id="tooltip" class="tooltip" hidden></div>
+      <!-- [V2-5] 모바일용 지도 위 버튼: 패널이 접혔을 때 "정보 보기", "전체 보기"는 항상 지도 위에 표시 -->
+      <button id="showInfoBtn" class="map-fab" type="button" style="display:none">정보 보기</button>
+      <button id="mapResetBtn" class="map-fab" type="button">전체 보기</button>
       <div class="absolute left-2 bottom-2 text-[11px] text-slate-600 bg-white/80 rounded px-2 py-1">마우스로 돌리고, 휠로 확대·축소할 수 있어요. 동을 클릭하면 해당 세대가 목록에서 표시돼요.</div>
       <div id="imgState" class="absolute right-2 top-2 text-[11px] text-slate-600 bg-white/80 rounded px-2 py-1">배치도 이미지 로딩 중…</div>
     </section>
@@ -116,7 +144,7 @@
             <h2 id="unitTitle" class="text-[15px] font-bold text-slate-900">- 145 (106동) (북서향)</h2>
             <p id="unitDesc" class="text-[13px] text-slate-600 mt-0.5">106동 68F 북서 최전면 날개 · 한강·성수대교·서울숲 2면 코너창</p>
           </div>
-          <button id="collapseBtn" type="button" class="w-7 h-7 rounded-full border border-slate-300 text-slate-600 shrink-0" title="접기/펼치기">+</button>
+          <button id="collapseBtn" type="button" class="px-2 h-7 rounded-full border border-slate-300 text-slate-600 shrink-0 text-[12px] font-bold whitespace-nowrap" title="정보 패널 숨기기">✕ 닫기</button>
         </div>
 
         <div id="unitListWrap" class="mt-3">
@@ -154,15 +182,19 @@
   </div>
 
   <!-- 하단 범례 -->
-  <div class="px-2 pt-2">
+  <div id="legendWrap" class="px-2 pt-2">
     <div class="bg-white rounded-xl border border-slate-200 px-3 py-2">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-[13px] font-bold text-slate-800">■ 범례 (클릭 시 해당 타입·동 강조)</span>
+        <button id="legendToggleBtn" type="button" class="rounded-full border border-slate-300 px-3 py-1 text-[12px] font-bold text-slate-700">범례 접기</button>
+        <button id="resetView" type="button" class="ml-auto rounded-full bg-slate-900 text-white px-4 py-1.5 text-[12px] font-bold">전체 보기</button>
+      </div>
+      <div id="legendBody">
+      <div class="flex flex-wrap items-center gap-2">
         <button class="legend-chip active rounded-full border border-slate-300 px-3 py-1 text-[12px]" data-legend="all" type="button">전체 (1,397)</button>
         <button class="legend-chip rounded-full border border-slate-300 px-3 py-1 text-[12px]" data-legend="pent" type="button">171·145·펜트</button>
         <button class="legend-chip rounded-full border border-slate-300 px-3 py-1 text-[12px]" data-legend="mid" type="button">120·97·84</button>
         <button class="legend-chip rounded-full border border-slate-300 px-3 py-1 text-[12px]" data-legend="small" type="button">72·59</button>
-        <button id="resetView" type="button" class="ml-auto rounded-full bg-slate-900 text-white px-4 py-1.5 text-[12px] font-bold">전체 보기</button>
       </div>
       <table class="w-full mt-2 text-[12px] text-slate-700">
         <thead><tr class="text-left text-slate-500 border-b">
@@ -171,6 +203,7 @@
         <tbody id="legendTable"></tbody>
         <tfoot><tr class="font-bold border-t"><td class="py-1" colspan="3">세대수 합계</td><td class="py-1 text-right">1,397</td></tr></tfoot>
       </table>
+      </div>
     </div>
   </div>
 
@@ -506,9 +539,12 @@ function towerWorld(towerId) {
 }
 
 /* 원본 본문 미확인 — UI 설명 기준 재구현 */
-function selectUnitLine(type) {
+function selectUnitLine(type, opts) {
   const unit = UNIT_DATA.find(function (u) { return u.type === type; });
   if (!unit) return;
+  /* [V2-5] 모바일에서 3D 건물을 눌러 세대를 골랐을 때는 접혀 있던 정보
+     패널을 하단 시트로 열어줘야 선택한 세대 정보를 볼 수 있다. */
+  if (opts && opts.fromMap && isMobileView()) openPanel();
   STATE.selectedType = type;
   STATE.selectedTower = unit.tower;
   STATE.maxFloor = TOWER_DATA.find(function (t) { return t.id === unit.tower; }).floors;
@@ -594,12 +630,50 @@ function applyLegendFilter() {
   });
 }
 
-/* 원본 본문 미확인 — UI 설명 기준 재구현 */
+/* [V2-5] 정보 패널 전체를 접었다 폈다 한다.
+   - 모바일: 하단 시트를 아래로 밀어내 지도만 보이게 하고, "정보 보기" 버튼을 띄운다.
+   - 데스크톱: 우측 패널을 숨기고, 지도 위 "정보 보기" 버튼으로 다시 열 수 있다.
+   이전에는 세대 목록 부분만 접고 버튼이 "+" / "–"만 표시돼 무슨 버튼인지 알 수 없었다. */
+function isMobileView() { return window.matchMedia("(max-width: 820px)").matches; }
+function updatePanelButtons() {
+  const panel = document.getElementById("panel");
+  const collapsed = panel.classList.contains("is-collapsed");
+  const btn = document.getElementById("collapseBtn");
+  btn.textContent = collapsed ? "정보 보기" : "✕ 닫기";
+  btn.title = collapsed ? "정보 패널 보기" : "정보 패널 숨기기";
+  const fab = document.getElementById("showInfoBtn");
+  fab.style.display = collapsed ? "block" : "none";
+  if (!collapsed) setTimeout(resize, 260);
+}
+function openPanel() {
+  document.getElementById("panel").classList.remove("is-collapsed");
+  updatePanelButtons();
+}
+function closePanel() {
+  document.getElementById("panel").classList.add("is-collapsed");
+  updatePanelButtons();
+}
 function toggleRightPanel() {
-  const wrap = document.getElementById("unitListWrap");
-  const hidden = wrap.style.display === "none";
-  wrap.style.display = hidden ? "" : "none";
-  document.getElementById("collapseBtn").textContent = hidden ? "+" : "–";
+  const panel = document.getElementById("panel");
+  if (panel.classList.contains("is-collapsed")) openPanel(); else closePanel();
+}
+/* [V2-5] 범례 접기/펼치기. 모바일은 기본 접힘, 데스크톱은 기본 펼침. */
+function updateLegendButton() {
+  const collapsed = document.getElementById("legendWrap").classList.contains("is-collapsed");
+  document.getElementById("legendToggleBtn").textContent = collapsed ? "범례 보기" : "범례 닫기";
+}
+function toggleLegendPanel() {
+  document.getElementById("legendWrap").classList.toggle("is-collapsed");
+  updateLegendButton();
+  setTimeout(resize, 260);
+}
+/* [V2-5] 모바일 초기 상태: 지도가 먼저 보이게 패널·범례를 접은 채로 시작한다. */
+function initMobileDefaults() {
+  if (!isMobileView()) { updatePanelButtons(); updateLegendButton(); return; }
+  document.getElementById("panel").classList.add("is-collapsed");
+  document.getElementById("legendWrap").classList.add("is-collapsed");
+  updatePanelButtons();
+  updateLegendButton();
 }
 
 /* 원본 본문 미확인 — UI 설명 기준 재구현 */
@@ -703,10 +777,10 @@ function onPointerUp(e) {
   const hits = ray.intersectObjects(buildingMeshes.map(function (b) { return b.mesh; }));
   if (hits.length) {
     const u = hits[0].object.userData;
-    if (u.type && UNIT_DATA.some(function (x) { return x.type === u.type; })) selectUnitLine(u.type);
+    if (u.type && UNIT_DATA.some(function (x) { return x.type === u.type; })) selectUnitLine(u.type, { fromMap: true });
     else if (u.tower) {
       const rep = UNIT_DATA.find(function (x) { return x.tower === u.tower; });
-      if (rep) selectUnitLine(rep.type);
+      if (rep) selectUnitLine(rep.type, { fromMap: true });
     }
   }
 }
@@ -773,11 +847,25 @@ document.getElementById("floorSlider").addEventListener("input", onFloorSlider);
 document.getElementById("goUnitView").addEventListener("click", goToUnitView);
 document.getElementById("vertLock").addEventListener("click", toggleVerticalLock);
 document.getElementById("resetView").addEventListener("click", resetView);
+document.getElementById("mapResetBtn").addEventListener("click", resetView);
 document.getElementById("collapseBtn").addEventListener("click", toggleRightPanel);
+document.getElementById("showInfoBtn").addEventListener("click", openPanel);
+document.getElementById("legendToggleBtn").addEventListener("click", toggleLegendPanel);
+/* [V2-5] 화면이 데스크톱 크기로 커지면 접혀 있던 패널·범례를 원래대로 펼친다. */
+window.addEventListener("resize", function () {
+  if (!isMobileView()) {
+    document.getElementById("panel").classList.remove("is-collapsed");
+    document.getElementById("legendWrap").classList.remove("is-collapsed");
+    updatePanelButtons();
+    updateLegendButton();
+  }
+  resize();
+});
 
 buildUnitList();
 buildLegendTable();
 initThree();
+initMobileDefaults();
 selectUnitLine("145");
 </script>
 </body>
